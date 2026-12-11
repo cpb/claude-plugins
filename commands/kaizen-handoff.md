@@ -11,12 +11,18 @@ Gather PR and git context via bin/worktree and synthesize a narrative handoff pr
 
 ```bash
 WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
-"$WT" handoff $ARGUMENTS
+"$WT" handoff $ARGUMENTS > /tmp/handoff.json
 ```
 
 **2. Synthesize handoff**
 
-Using the JSON output from step 1, generate a high-quality, narrative handoff prompt following this structure:
+Use the following context to generate a high-quality, narrative handoff prompt:
+
+```bash
+cat /tmp/handoff.json
+```
+
+The output must follow this narrative structure:
 - "We're on branch [branch] accumulating fixes... [PR context]"
 - "What's landed so far ([count] commits ahead of main): [list of commits]"
 - "Key files: [list of modified files]"

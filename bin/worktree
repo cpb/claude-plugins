@@ -101,7 +101,7 @@ end
 SESSION_SCRATCH_FILES = %w[.worktree-session.json pr_context.md .env.local].freeze
 
 def ensure_session_scratch_ignored(wt_path)
-   Dir.chdir(wt_path) do
+  Dir.chdir(wt_path) do
     common_dir = File.expand_path(`git rev-parse --git-common-dir`.strip, wt_path)
     missing = SESSION_SCRATCH_FILES.reject do |entry|
       system("git check-ignore -q --no-index #{entry.shellescape}", err: File::NULL)
@@ -335,6 +335,62 @@ def pi_plan_mode_args
   end
 end
 
+PI_SHELL_COMMANDS = %w[zsh bash sh fish dash ksh tcsh csh -zsh -bash -sh -fish login].freeze
+PI_BOOT_TIMEOUT_SECONDS = 45
+
+def pi_pane_state(target)
+  capture, status = Open3.capture2("tmux capture-pane -t #{target.shellescape} -p")
+  return "dead" unless status.success?
+
+  foreground, = Open3.capture2("tmux display-message -p -t #{target.shellescape} '\#{pane_current_command}'")
+  return "no-agent" if PI_SHELL_COMMANDS.include?(foreground.strip) || foreground.strip.empty?
+  return "busy" if capture.match?(/Working/)
+  return "primed" if capture.match?(/↑\d/)
+
+  # Provider errors can leave a primed session without token counters. Any
+  # nonzero context percentage still proves that Pi accepted the prompt.
+  usage = capture.scan(/\b\d+(?:\.\d+)?%\//).last
+  return "unprimed" if usage == "0.0%/"
+  return "primed" if usage
+
+  "starting"
+end
+
+def wait_for_pi(target)
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + PI_BOOT_TIMEOUT_SECONDS
+  loop do
+    state = pi_pane_state(target)
+    return state if %w[unprimed primed busy dead].include?(state)
+    return state if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+    sleep 2
+  end
+end
+
+def prime_pi(target, prompt_file)
+  state = wait_for_pi(target)
+  if %w[primed busy].include?(state)
+    puts "→ Pi accepted its launch prompt (#{state}); no priming paste needed"
+    return
+  end
+  unless state == "unprimed"
+    abort "ERROR: Pi did not reach a primable state in #{target} (last: #{state}); inspect the pane and retry"
+  end
+
+  puts "→ Priming Pi with #{prompt_file}..."
+  system("tmux load-buffer #{prompt_file.shellescape}") || abort("ERROR: tmux load-buffer failed")
+  system("tmux paste-buffer -p -t #{target.shellescape}") || abort("ERROR: tmux paste-buffer failed")
+  sleep 1
+  system("tmux send-keys -t #{target.shellescape} Enter") || abort("ERROR: tmux send-keys failed")
+  sleep 5
+
+  state = pi_pane_state(target)
+  if %w[unprimed no-agent starting dead].include?(state)
+    abort "ERROR: Pi is #{state} after the priming paste; inspect #{target}"
+  end
+  puts "→ Pi is primed (#{state})"
+end
+
 def cmd_harness(args)
   check_tmux
 
@@ -420,7 +476,11 @@ def cmd_harness(args)
     cmd_str += " --prompt-interactive \"$(< #{Shellwords.escape(prompt_file)})\""
   else
     # pi has no --remote-control flag; remote_control stays for claude launches.
-    cmd_str = "exec pi"
+    # The launcher runs under bash, so ~/.zshrc's pi() wrapper is unavailable —
+    # replicate it explicitly (the function is `pi() { op run --no-masking --
+    # command pi "$@" }`): without op run the session dies with a 401 on its
+    # first model call (seen launching homelab-management-plane#98, 2026-11-29).
+    cmd_str = "exec op run --no-masking -- pi"
     cmd_str += " #{pi_plan_mode_args}" if type == "issue"
     cmd_str += " \"$(< #{Shellwords.escape(prompt_file)})\""
   end
@@ -428,7 +488,8 @@ def cmd_harness(args)
   FileUtils.chmod(0755, launcher)
 
   puts "→ Launching in tmux window '#{target}' via #{launcher}"
-  system("tmux send-keys -t #{target.shellescape} #{"bash #{launcher}".shellescape} Enter")
+  system("tmux send-keys -t #{target.shellescape} #{"bash #{launcher}".shellescape} Enter") || abort("ERROR: tmux send-keys failed")
+  prime_pi(target, prompt_file) unless use_claude || use_gemini
 end
 
 def cmd_check_hill(args)

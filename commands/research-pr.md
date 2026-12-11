@@ -18,7 +18,15 @@ fi
 
 **2. Prepare the worktree**
 
-Write the following research brief to `/tmp/cpb-research-context.md`:
+```bash
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" prepare "$1" --issue > /tmp/issue.json
+wt_path=$(jq -r '.worktree_path' /tmp/issue.json)
+```
+
+**3. Append the research brief to `pr_context.md`**
+
+Append the following text verbatim to `"$wt_path/pr_context.md"` using `cat >>`:
 
 ```
 ---
@@ -141,10 +149,10 @@ WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { 
 
 **4. Print a confirmation**
 
-Print:
+Read fields from `/tmp/issue.json`. Print:
 - Worktree path
 - Issue title and URL
-- Remote control name
+- Remote control name (from `remote_control_name` field)
 - Note that the orchestrator is in plan mode and will propose a research scope before spawning agents
 
 ## Test plan

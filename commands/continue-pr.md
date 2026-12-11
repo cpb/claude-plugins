@@ -13,7 +13,16 @@ Set up an isolated worktree and launch a Pi (Claude if --claude, Gemini if --gem
 WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
 if [ -z "$ARGUMENTS" ]; then echo "Usage: /continue-pr <pr-number> [--claude|--gemini]"; exit 1; fi
 
-"$WT" prepare "$1" --pr
+"$WT" prepare "$1" --pr > /tmp/pr.json
+```
+
+Then read the fields you need:
+
+```bash
+jq -r '.title' /tmp/pr.json
+jq -r '.url' /tmp/pr.json
+jq -r '.remote_control_name' /tmp/pr.json
+jq -r '.hill_ready' /tmp/pr.json
 ```
 
 Note the `title`, `url`, `remote_control`, and `hill_ready` from the JSON output.
