@@ -87,8 +87,9 @@ For each item above, in order:
    - Check whether a worktree already exists for the target branch and tear
      it down:
      ```bash
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
      git worktree list --porcelain | grep "branch refs/heads/<branch>"
-     bin/worktree down <branch>   # if it exists
+     "$WT" down <branch>   # if it exists
      ```
    This ensures you exercise the full creation path, not the reuse-existing branch.
 2. Exercise the skill described using the concrete values provided — invoke it
@@ -123,7 +124,8 @@ remote_control=$(jq -r '.remote_control' "$wt_path/.worktree-session.json")
 Launch a fresh Claude session in the PR worktree via the harness, using the written prompt file:
 
 ```bash
-bin/worktree harness <number> --claude --prompt-file /tmp/qa-skill-<number>-prompt.txt --fresh --window qa-skill-<number>
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" harness <number> --claude --prompt-file /tmp/qa-skill-<number>-prompt.txt --fresh --window qa-skill-<number>
 ```
 
 `--claude` is required even though Pi is the default harness: the skills under

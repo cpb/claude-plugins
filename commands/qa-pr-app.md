@@ -24,7 +24,8 @@ curl -s -o /dev/null -w "%{http_code}" http://localhost:$(cat /tmp/qa-pr-port.tx
 
 If the content of `/tmp/qa-pr-status.txt` is not `200`:
 ```bash
-bin/worktree server <headRefName>
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" server <headRefName>
 ```
 
 Poll `/up` every 2 seconds, up to 10 attempts. If still not up after 10 s, abort:

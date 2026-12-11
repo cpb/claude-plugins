@@ -10,5 +10,6 @@ Finish a PR: block until CI completes, merge on green, tear down the worktree, a
 **1. Cleanup the PR**
 
 ```bash
-bin/worktree cleanup $ARGUMENTS
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" cleanup $ARGUMENTS
 ```

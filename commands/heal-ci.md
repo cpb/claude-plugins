@@ -33,7 +33,8 @@ PR="$ARGUMENTS"
 ### 2. Open an isolated worktree (once)
 
 ```bash
-bin/worktree prepare "$PR" --pr > /tmp/heal-ci-wt.json
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" prepare "$PR" --pr > /tmp/heal-ci-wt.json
 ```
 
 This runs `bin/setup --skip-server`, assigns a port, and writes `.worktree-session.json`. The worktree path is available in the JSON if needed.
@@ -47,7 +48,8 @@ This runs `bin/setup --skip-server`, assigns a port, and writes `.worktree-sessi
 **3a. Poll CI**
 
 ```bash
-bin/worktree heal-poll "$PR"
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" heal-poll "$PR"
 POLL_EXIT=$?
 ```
 
@@ -74,7 +76,8 @@ Call `mcp__github__get_job_logs` with the job ID extracted from `detailsUrl`. Pa
 **3c. Reproduce locally**
 
 ```bash
-bin/worktree heal-reproduce "$PR" "<file>:<line>"
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" heal-reproduce "$PR" "<file>:<line>"
 REPRO_EXIT=$?
 ```
 
@@ -104,7 +107,8 @@ Read the log at the path in `state.json` as `last_log`. Match against the **Know
 **3e. Verify locally**
 
 ```bash
-bin/worktree heal-reproduce "$PR" "<file>:<line>"
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" heal-reproduce "$PR" "<file>:<line>"
 REPRO_EXIT=$?
 ```
 
@@ -115,7 +119,8 @@ If `REPRO_EXIT=1`: the fix didn't work. Go back to **3d** with the new log. `hea
 **3f. Commit, push, re-poll**
 
 ```bash
-bin/worktree heal-commit "$PR" "<edited-file>" "fix(ci): <classification> — <one-line description>"
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" heal-commit "$PR" "<edited-file>" "fix(ci): <classification> — <one-line description>"
 COMMIT_EXIT=$?
 ```
 
@@ -133,7 +138,8 @@ COMMIT_EXIT=$?
 Tear down the worktree:
 
 ```bash
-bin/worktree cleanup "$PR"
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" cleanup "$PR"
 ```
 
 ---

@@ -33,7 +33,8 @@ status=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:<port>/up 2>/de
 ```
 If `status` is not `200`, run:
 ```bash
-bin/worktree server $(git branch --show-current)
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" server $(git branch --show-current)
 ```
 Poll `/up` every 2 seconds, up to 10 attempts. If still not up after 10 s, abort with:
 ```

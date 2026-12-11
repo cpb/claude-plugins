@@ -126,7 +126,8 @@ coverage is incomplete.
 Then prepare the worktree with the research brief appended to `pr_context.md`:
 
 ```bash
-bin/worktree prepare "$1" --issue --append-context-file /tmp/cpb-research-context.md
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" prepare "$1" --issue --append-context-file /tmp/cpb-research-context.md
 ```
 
 Note the `worktree_path`, `title`, `url`, and `remote_control` from the JSON output.
@@ -134,7 +135,8 @@ Note the `worktree_path`, `title`, `url`, and `remote_control` from the JSON out
 **3. Launch the harness**
 
 ```bash
-bin/worktree harness "$1" ${2:---}
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" harness "$1" ${2:---}
 ```
 
 **4. Print a confirmation**

@@ -90,6 +90,37 @@ def env_local_port(path)
   File.read(env_file).match(/^PORT=(\d+)/)&.captures&.first&.to_i
 end
 
+# Session scaffolding written into every worktree (cmd_prepare, cmd_add). A
+# repo rarely lists these in its committed .gitignore, so sessions kept
+# seeing them as untracked noise and had to reason about them. Rather than
+# relying on each repo, record them in the repo-local exclude file
+# (.git/info/exclude): not committed, lives in the common git dir so every
+# worktree of the repo shares it, and works in any repo. `git check-ignore`
+# is consulted first, so a repo (or a global excludes file) that already
+# ignores an entry is left untouched and nothing is ever appended twice.
+SESSION_SCRATCH_FILES = %w[.worktree-session.json pr_context.md .env.local].freeze
+
+def ensure_session_scratch_ignored(wt_path)
+   Dir.chdir(wt_path) do
+    common_dir = File.expand_path(`git rev-parse --git-common-dir`.strip, wt_path)
+    missing = SESSION_SCRATCH_FILES.reject do |entry|
+      system("git check-ignore -q --no-index #{entry.shellescape}", err: File::NULL)
+    end
+    return if missing.empty?
+
+    exclude = File.join(common_dir, "info", "exclude")
+    FileUtils.mkdir_p(File.dirname(exclude))
+    existing = File.exist?(exclude) ? File.read(exclude) : ""
+    File.open(exclude, "a") do |f|
+      f.puts unless existing.empty? || existing.end_with?("\n")
+      f.puts "\n# cpb worktree session scaffolding (written by bin/worktree)"
+      missing.each { |entry| f.puts entry }
+    end
+  end
+rescue StandardError => e
+  warn "  Warning: could not ignore session scaffolding in .git/info/exclude: #{e.message}"
+end
+
 def load_session
   return nil unless File.exist?(".worktree-session.json")
   JSON.parse(File.read(".worktree-session.json"))
@@ -260,6 +291,7 @@ def cmd_prepare(args)
     wt_path = File.expand_path("../../#{app_name}_#{safe_branch}", main_worktree_path)
     cmd_add([branch, wt_path])
   end
+  ensure_session_scratch_ignored(wt_path)
 
   # Resolve/Create tmux window
   target = tmux_window_target(wt_path, tmux_window)
@@ -514,6 +546,7 @@ def cmd_add(args)
 
   puts "→ #{git_cmd.join(" ")}"
   system(*git_cmd) || abort("git worktree add failed")
+  ensure_session_scratch_ignored(wt_path)
 
   env_local = File.join(wt_path, ".env.local")
   File.write(env_local, "PORT=#{port}\n")

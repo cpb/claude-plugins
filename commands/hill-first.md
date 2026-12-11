@@ -49,8 +49,9 @@ Use `TaskCreate` to create:
 For each `(slug, name, spec)`:
 
 ```bash
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
 branch="hill/$parent_branch/$slug"
-bin/worktree add --parent "$parent_branch" "$branch"
+"$WT" add --parent "$parent_branch" "$branch"
 git worktree list --porcelain \
   | grep -B2 "branch refs/heads/$branch" \
   | grep "^worktree" | sed 's/worktree //' > /tmp/hill-wt-path-$slug.txt
@@ -205,7 +206,8 @@ Call `TaskUpdate` on the draft-PR task, marking it complete.
 **11. Tear down layer worktrees**
 
 ```bash
-bin/worktree down-children "$parent_branch"
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" down-children "$parent_branch"
 ```
 
 **12. Post instructions as a GitHub comment, then self-destruct**

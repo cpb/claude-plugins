@@ -10,9 +10,10 @@ Set up an isolated worktree and launch Pi (Claude if --claude, Gemini if --gemin
 **1. Prepare the worktree**
 
 ```bash
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
 if [ -z "$ARGUMENTS" ]; then echo "Usage: /start-pr <issue-number> [--claude|--gemini]"; exit 1; fi
 
-bin/worktree prepare "$1" --issue
+"$WT" prepare "$1" --issue
 ```
 
 Note the `worktree_path`, `title`, `url`, and `remote_control` from the JSON output.
@@ -20,7 +21,8 @@ Note the `worktree_path`, `title`, `url`, and `remote_control` from the JSON out
 **2. Launch the harness**
 
 ```bash
-bin/worktree harness "$1" ${2:---}
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" harness "$1" ${2:---}
 ```
 
 **3. Print a confirmation**

@@ -10,9 +10,10 @@ Set up an isolated worktree and launch a Pi (Claude if --claude, Gemini if --gem
 **1. Check prerequisites and prepare worktree**
 
 ```bash
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
 if [ -z "$ARGUMENTS" ]; then echo "Usage: /continue-pr <pr-number> [--claude|--gemini]"; exit 1; fi
 
-bin/worktree prepare "$1" --pr
+"$WT" prepare "$1" --pr
 ```
 
 Note the `title`, `url`, `remote_control`, and `hill_ready` from the JSON output.
@@ -24,7 +25,8 @@ If `hill_ready` is `true`, this PR is a hill under review. Enter the following l
 **a) Wait for CI and report status:**
 
 ```bash
-bin/worktree check-hill "$1"
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" check-hill "$1"
 ```
 
 **b) Reflect and elicit feedback with `AskUserQuestion`:**
@@ -38,7 +40,8 @@ Wait for the operator to remove the label, then confirm. Once gone, proceed.
 **3. Launch the harness**
 
 ```bash
-bin/worktree harness "$1" ${2:---}
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" harness "$1" ${2:---}
 ```
 
 **4. Print a confirmation**

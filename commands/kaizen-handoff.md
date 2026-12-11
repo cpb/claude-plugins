@@ -10,7 +10,8 @@ Gather PR and git context via bin/worktree and synthesize a narrative handoff pr
 **1. Gather context**
 
 ```bash
-bin/worktree handoff $ARGUMENTS
+WT=bin/worktree; [ -x "$WT" ] || WT="$(command -v worktree)"; [ -n "$WT" ] || { echo "worktree tool not found: no bin/worktree in this repo and the cpb plugin bin is not on PATH"; exit 1; }
+"$WT" handoff $ARGUMENTS
 ```
 
 **2. Synthesize handoff**
