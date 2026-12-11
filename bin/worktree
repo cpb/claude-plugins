@@ -476,11 +476,10 @@ def cmd_harness(args)
     cmd_str += " --prompt-interactive \"$(< #{Shellwords.escape(prompt_file)})\""
   else
     # pi has no --remote-control flag; remote_control stays for claude launches.
-    # The launcher runs under bash, so ~/.zshrc's pi() wrapper is unavailable —
-    # replicate it explicitly (the function is `pi() { op run --no-masking --
-    # command pi "$@" }`): without op run the session dies with a 401 on its
-    # first model call (seen launching homelab-management-plane#98, 2026-11-29).
-    cmd_str = "exec op run --no-masking -- pi"
+    # The launcher runs under bash, so use the executable wrapper instead of
+    # relying on the interactive zsh function. It supplies provider credentials
+    # through the homelab service account and records local invocation events.
+    cmd_str = 'exec "$HOME/.local/bin/pi-1password"'
     cmd_str += " #{pi_plan_mode_args}" if type == "issue"
     cmd_str += " \"$(< #{Shellwords.escape(prompt_file)})\""
   end
