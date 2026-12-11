@@ -2,7 +2,7 @@
   "name": "cpb",
   "displayName": "CPB Dev Workflow",
   "description": "GitHub workflow skills and worktree tooling: start-pr, continue-pr, finish-pr, qa-pr, new-issue, hill-first, research-pr, kaizen-handoff, verify, heal-ci, init",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": {
     "name": "Caleb Buxton",
     "url": "https://github.com/cpb"
