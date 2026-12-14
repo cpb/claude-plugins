@@ -36,11 +36,20 @@ def check_tmux
   abort "ERROR: not inside tmux — run this from inside a tmux session" unless ENV["TMUX"]
 end
 
+def tmux_named_window_target(window_name)
+  out, _ = Open3.capture2("tmux list-windows -a -F '\#{session_name}:\#{window_index} \#{window_name}'")
+  out.lines.find { |l| l.split[1] == window_name }&.split&.first
+end
+
+def tmux_window_foreground_command(target)
+  out, = Open3.capture2("tmux display-message -p -t #{target.shellescape} '\#{pane_current_command}'")
+  out.strip
+end
+
 def tmux_window_target(wt_path, recorded_window)
   # Look for window by name first (authoritative)
   if recorded_window
-    out, _ = Open3.capture2("tmux list-windows -a -F '\#{session_name}:\#{window_index} \#{window_name}'")
-    target = out.lines.find { |l| l.split[1] == recorded_window }&.split&.first
+    target = tmux_named_window_target(recorded_window)
     return target if target
   end
 
@@ -311,7 +320,8 @@ def cmd_prepare(args)
     headRefName: branch,
     url: info["url"],
     test_first: test_first,
-    hill_ready: hill_ready
+    hill_ready: hill_ready,
+    execution_mode: type == "issue" ? "plan" : "execute"
   }
   File.write(File.join(wt_path, ".worktree-session.json"), JSON.pretty_generate(session))
   File.write(File.join(wt_path, "pr_context.md"), build_pr_context(type, info, test_first: test_first))
@@ -410,6 +420,7 @@ def cmd_harness(args)
   use_gemini = args.delete("--gemini")
   args.delete("--pi") # pi is the default harness; flag accepted for explicitness
   fresh_window = args.delete("--fresh")
+  execute = args.delete("--execute")
 
   id = args.shift
 
@@ -434,7 +445,7 @@ def cmd_harness(args)
     id = session["number"] if session
   end
 
-  abort "Usage: bin/worktree harness [id] [--prompt-file <path>] [--window <name>] [--fresh] [--pi|--claude|--gemini]" unless session
+  abort "Usage: bin/worktree harness [id] [--prompt-file <path>] [--window <name>] [--fresh] [--execute] [--pi|--claude|--gemini]" unless session
 
   wt_path        = session["worktree_path"]
   tmux_target    = session["tmux_target"] || session["tmux_window"]
@@ -442,6 +453,17 @@ def cmd_harness(args)
   type           = session["type"]
   prompt_file    = prompt_file_arg || File.join(wt_path, "pr_context.md")
   window_name    = window_name_override || tmux_target
+  session_file   = File.join(wt_path, ".worktree-session.json")
+
+  if type == "issue"
+    session["execution_mode"] = "execute" if execute
+    session["execution_mode"] ||= "plan"
+    unless %w[plan execute].include?(session["execution_mode"])
+      abort "ERROR: invalid execution_mode in #{session_file}: #{session["execution_mode"]}"
+    end
+    File.write(session_file, JSON.pretty_generate(session))
+  end
+  plan_mode = type == "issue" && session["execution_mode"] == "plan"
 
   # --fresh: kill any existing window with this name before creating a new one
   if fresh_window
@@ -453,6 +475,14 @@ def cmd_harness(args)
     end
     sleep 0.2
     target = nil
+  elsif window_name_override
+    # An explicit name selects only that window. Never fall back to the
+    # worktree's active agent window: a handoff must not inject its launcher
+    # into the agent that is finishing the previous ticket.
+    target = tmux_named_window_target(window_name)
+    if target && !PI_SHELL_COMMANDS.include?(tmux_window_foreground_command(target))
+      abort "ERROR: tmux window '#{window_name}' is occupied (#{tmux_window_foreground_command(target)}); use --fresh or choose another --window name"
+    end
   else
     actual_target = tmux_window_target(wt_path, session["tmux_window"])
     target = actual_target || tmux_target
@@ -461,25 +491,25 @@ def cmd_harness(args)
   unless target && system("tmux has-session -t #{target.shellescape} 2>/dev/null")
     puts "→ Creating new tmux window '#{window_name}'..."
     system("tmux new-window -n #{window_name.shellescape} -c #{wt_path.shellescape}")
-    target = window_name
+    target = tmux_named_window_target(window_name) || window_name
   end
 
   # Write launcher script — avoids shell-quoting layers when passing prompt through tmux send-keys
   launcher = "/tmp/harness-#{remote_control}.sh"
   if use_claude
     cmd_str = "exec claude --remote-control #{Shellwords.escape(remote_control)}"
-    cmd_str += " --permission-mode plan" if type == "issue"
+    cmd_str += " --permission-mode plan" if plan_mode
     cmd_str += " \"$(< #{Shellwords.escape(prompt_file)})\""
   elsif use_gemini
     cmd_str = "exec gemini --skip-trust"
-    cmd_str += " --approval-mode plan" if type == "issue"
+    cmd_str += " --approval-mode plan" if plan_mode
     cmd_str += " --prompt-interactive \"$(< #{Shellwords.escape(prompt_file)})\""
   else
     # pi has no --remote-control flag; remote_control stays for claude launches.
     # Bash does not inherit interactive shell functions. Permit an executable
     # override and retain a direct pi launch as the default.
     cmd_str = 'exec "${PI_LAUNCHER:-pi}"'
-    cmd_str += " #{pi_plan_mode_args}" if type == "issue"
+    cmd_str += " #{pi_plan_mode_args}" if plan_mode
     cmd_str += " \"$(< #{Shellwords.escape(prompt_file)})\""
   end
   File.write(launcher, "#!/usr/bin/env bash\n#{cmd_str}\n")
@@ -956,11 +986,13 @@ USAGE = <<~USAGE
   Subcommands:
     prepare <id> [--pr|--issue] [--test-first]
                               Fetch GH info, create worktree, output JSON
-    harness [id] [--prompt-file <path>] [--window <name>] [--fresh] [--pi|--claude|--gemini]
+    harness [id] [--prompt-file <path>] [--window <name>] [--fresh] [--execute] [--pi|--claude|--gemini]
                               Find/create tmux window and launch Pi (default), Claude (--claude),
                               or Gemini (--gemini) via launcher script; issue sessions launch in
-                              plan mode (pi: --plan via plan-mode extension, else --exclude-tools
-                              edit,write; claude: --permission-mode plan; gemini: --approval-mode plan)
+                              plan mode by default (pi: --plan via plan-mode extension, else
+                              --exclude-tools edit,write; claude: --permission-mode plan; gemini:
+                              --approval-mode plan); --execute suppresses plan mode and persists the
+                              execution mode for crash recovery
     check-hill [number]       Wait for CI and report status for hill PRs
     cleanup <id>              Wait for CI, merge PR, and tear down worktree/window
     add [--parent <p>] <branch> [path]
