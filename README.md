@@ -14,7 +14,7 @@ All skills are namespaced as `/cpb:<name>`.
 
 | Skill | Purpose |
 |---|---|
-| `/cpb:start-pr <n>` | Create worktree + plan-mode Pi session for a GitHub issue |
+| `/cpb:start-pr <n> [--execute]` | Create worktree + Pi session for a GitHub issue; plan mode is the default |
 | `/cpb:continue-pr <n>` | Create worktree + Pi session for an open PR |
 | `/cpb:finish-pr [n]` | CI gate → squash-merge → worktree teardown |
 | `/cpb:qa-pr [n]` | Router: detect PR mode, delegate to sub-commands, finish on pass |
@@ -153,11 +153,14 @@ wt_path=$(echo "$session" | jq -r '.worktree_path')
 | `--prompt-file <path>` | `<wt_path>/pr_context.md` | Prompt file to pass to the agent |
 | `--window <name>` | `session["tmux_window"]` | Override the tmux window name |
 | `--fresh` | false | Kill any existing window with that name before creating a new one |
+| `--execute` | false | Suppress plan mode for a pre-approved issue and persist execution mode for crash recovery |
 | `--pi` | (default) | Launch Pi (the default harness) |
 | `--claude` | false | Launch Claude instead of Pi |
 | `--gemini` | false | Launch Gemini instead of Pi |
 
-For issues, pi launches in plan mode: with `--plan` when the plan-mode extension is installed (recommended — on top of disabling `edit`/`write` it restricts bash to a read-only allowlist and adds a plan approval/execution flow; copy `examples/extensions/plan-mode/` from the pi npm package into `~/.pi/agent/extensions/`, auto-discovered globally), otherwise falling back to `--exclude-tools edit,write` — pi's mutating built-in tools are exactly `edit` and `write`, so excluding them is the equivalent of Claude's `--permission-mode plan` (Gemini uses `--approval-mode plan`). PR sessions launch without plan mode.
+For issues, pi launches in plan mode by default: with `--plan` when the plan-mode extension is installed (recommended — on top of disabling `edit`/`write` it restricts bash to a read-only allowlist and adds a plan approval/execution flow; copy `examples/extensions/plan-mode/` from the pi npm package into `~/.pi/agent/extensions/`, auto-discovered globally), otherwise falling back to `--exclude-tools edit,write` — pi's mutating built-in tools are exactly `edit` and `write`, so excluding them is the equivalent of Claude's `--permission-mode plan` (Gemini uses `--approval-mode plan`). Pass `--execute` only for a pre-approved issue to suppress these plan flags. The harness writes `execution_mode` to `.worktree-session.json`, and restore uses the recorded mode. PR sessions launch without plan mode.
+
+An explicit `--window <name>` selects only the named window. The harness creates it when absent and refuses to inject a launcher when a non-shell process occupies it. Use `--fresh` to replace an existing named window deliberately.
 
 The launcher script avoids quoting breakage: instead of inlining the prompt through `tmux send-keys` (which can break on backticks, newlines, and quotes), the full command is written to a bash script and only `bash /tmp/harness-<rc>.sh` is sent through tmux.
 
@@ -178,6 +181,7 @@ All session-launching skills (`start-pr`, `continue-pr`, `research-pr`, `qa-pr-s
    | `--prompt-file <path>` | `<worktree>/pr_context.md` | Prompt file to feed to the agent |
    | `--window <name>` | Session's `tmux_window` | Override the tmux window name |
    | `--fresh` | (reuse existing) | Kill any existing window with the target name, then create a clean one |
+   | `--execute` | (use plan mode for issues) | Suppress plan mode for a pre-approved issue and persist execution mode for crash recovery |
    | `--pi` | (default) | Launch Pi (the default harness) |
    | `--claude` | (use Pi) | Launch Claude instead of Pi |
    | `--gemini` | (use Pi) | Launch Gemini instead of Pi |
