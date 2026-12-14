@@ -14,7 +14,7 @@ All skills are namespaced as `/cpb:<name>`.
 
 | Skill | Purpose |
 |---|---|
-| `/cpb:start-pr <n> [--execute]` | Create worktree + Pi session for a GitHub issue; plan mode is the default |
+| `/cpb:start-pr [<repo>#]<n> [--execute]` | Create worktree + Pi session for a GitHub issue; plan mode is the default |
 | `/cpb:continue-pr <n>` | Create worktree + Pi session for an open PR |
 | `/cpb:finish-pr [n]` | CI gate → squash-merge → worktree teardown |
 | `/cpb:qa-pr [n]` | Router: detect PR mode, delegate to sub-commands, finish on pass |
@@ -133,7 +133,7 @@ Replace the body with whatever your project uses: `prettier --write`, `rubocop -
 
 ## Session launch path
 
-Skills follow a two-step pattern:
+Skills follow a two-step pattern. `start-pr` accepts a numeric issue in the current repository. It also accepts a homelab `repo#issue` reference and resolves it through the homelab roster before running `gh` or `bin/worktree`. Bare issue numbers in the homelab orchestration repository are ambiguous and fail with an instruction to use `repo#issue`.
 
 1. **`bin/worktree prepare <id>`** — fetches GitHub info, creates or locates the worktree, writes `.worktree-session.json` and `pr_context.md`, and prints session JSON.
 
