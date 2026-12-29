@@ -16,7 +16,16 @@ def git_root
 end
 
 def main_worktree_path
-  @main_worktree_path ||= File.expand_path("..", `git rev-parse --path-format=absolute --git-common-dir`.strip)
+  @main_worktree_path ||= begin
+    out, status = Open3.capture2("git rev-parse --path-format=absolute --git-common-dir", err: File::NULL)
+    common = out.strip
+    unless status.success? && !common.include?("\n")
+      # Older git (< 2.31) echoes the unknown flag to stdout instead of failing;
+      # fall back to the plain (cwd-relative) --git-common-dir form.
+      common = `git rev-parse --git-common-dir 2>/dev/null`.strip
+    end
+    File.expand_path("..", common)
+  end
 end
 
 # Worktrees live inside the main checkout so path-based tooling (project
@@ -136,8 +145,12 @@ def ensure_ignored(wt_path, entries)
     FileUtils.mkdir_p(File.dirname(exclude))
     existing = File.exist?(exclude) ? File.read(exclude) : ""
     File.open(exclude, "a") do |f|
-      f.puts unless existing.empty? || existing.end_with?("\n")
-      f.puts "\n#{INCLUDE_HEADER}" unless existing.include?(INCLUDE_HEADER)
+      if existing.empty?
+        f.puts INCLUDE_HEADER
+      else
+        f.puts unless existing.end_with?("\n")
+        f.puts "\n#{INCLUDE_HEADER}" unless existing.include?(INCLUDE_HEADER)
+      end
       missing.each { |entry| f.puts entry }
     end
   end
@@ -635,6 +648,9 @@ def cmd_add(args)
 
   wt_path = args.shift || default_worktree_path(branch)
   wt_path = File.expand_path(wt_path)
+  if File.exist?(wt_path)
+    abort "ERROR: worktree path already exists: #{wt_path} (another branch may sanitize to the same path)"
+  end
 
   # Ignore .worktrees/ (and create the parent, if needed) before git adds a
   # worktree, so the main checkout is never dirty mid-run.
