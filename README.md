@@ -190,7 +190,11 @@ All session-launching skills (`start-pr`, `continue-pr`, `research-pr`, `qa-pr-s
 
 ### Worktree directory naming
 
-New worktrees are created adjacent to the main repo as `<app-name>_<branch>`, where `<app-name>` is derived from the git root directory name. For a repo at `~/projects/my-app`, a branch `feature-x` gets a worktree at `~/projects/my-app_feature-x`.
+New worktrees are created inside the main checkout as `<app-name>_<branch>` under `.worktrees/`, where `<app-name>` is derived from the main checkout's directory name and `/` in the branch is replaced with `_`. For a repo at `~/projects/my-app`, a branch `feature-x` gets a worktree at `~/projects/my-app/.worktrees/my-app_feature-x`. Keeping worktrees under the repo root means path-based tooling (project attribution, git identity) treats them as the same project — no per-worktree mappings.
+
+`.worktrees/` is added to the repo's shared `.git/info/exclude` (not committed), so `git status` stays clean in the main checkout and every worktree. Existing sibling worktrees (`~/projects/my-app_feature-x`) keep working — git tracks them via `git worktree list`, so no migration is needed.
+
+**Caution:** because worktrees live inside the repo and are ignored only through `.git/info/exclude`, `git clean -xdf` in the main checkout deletes every worktree (`git clean -fd` without `-x` is safe). Tools that don't honour git's exclude file (some Ruby globs, linters, language servers) may also traverse `.worktrees/`; if your project's tooling globs `**/*`, add `.worktrees/` to the committed `.gitignore` as well.
 
 ### Port management
 
