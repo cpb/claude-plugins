@@ -16,7 +16,17 @@ def git_root
 end
 
 def main_worktree_path
-  @main_worktree_path ||= File.expand_path("..", `git rev-parse --git-common-dir`.strip)
+  @main_worktree_path ||= File.expand_path("..", `git rev-parse --path-format=absolute --git-common-dir`.strip)
+end
+
+# Worktrees live inside the main checkout so path-based tooling (project
+# attribution, git identity) sees them as the same project.
+WORKTREES_DIR = ".worktrees"
+
+def default_worktree_path(branch)
+  app_name = File.basename(main_worktree_path).gsub(/[^a-z0-9_-]/i, "_")
+  safe_branch = branch.gsub("/", "_")
+  File.join(main_worktree_path, WORKTREES_DIR, "#{app_name}_#{safe_branch}")
 end
 
 def slugify(text)
@@ -99,20 +109,25 @@ def env_local_port(path)
   File.read(env_file).match(/^PORT=(\d+)/)&.captures&.first&.to_i
 end
 
-# Session scaffolding written into every worktree (cmd_prepare, cmd_add). A
-# repo rarely lists these in its committed .gitignore, so sessions kept
-# seeing them as untracked noise and had to reason about them. Rather than
-# relying on each repo, record them in the repo-local exclude file
-# (.git/info/exclude): not committed, lives in the common git dir so every
-# worktree of the repo shares it, and works in any repo. `git check-ignore`
-# is consulted first, so a repo (or a global excludes file) that already
-# ignores an entry is left untouched and nothing is ever appended twice.
+# Session scaffolding written into every worktree (cmd_prepare, cmd_add), plus
+# the .worktrees/ directory itself. A repo rarely lists these in its committed
+# .gitignore, so sessions kept seeing them as untracked noise and had to reason
+# about them. Rather than relying on each repo, record them in the repo-local
+# exclude file (.git/info/exclude): not committed, lives in the common git dir
+# so every worktree of the repo shares it, and works in any repo.
+# `git check-ignore` is consulted first, so a repo (or a global excludes file)
+# that already ignores an entry is left untouched and nothing is ever appended
+# twice.
 SESSION_SCRATCH_FILES = %w[.worktree-session.json pr_context.md .env.local].freeze
+# The worktrees directory itself must be ignored before the first worktree is
+# added, otherwise the main checkout briefly shows it as untracked.
+WORKTREES_DIR_ENTRY = "#{WORKTREES_DIR}/".freeze
+INCLUDE_HEADER = "# cpb worktree session scaffolding (written by bin/worktree)".freeze
 
-def ensure_session_scratch_ignored(wt_path)
+def ensure_ignored(wt_path, entries)
   Dir.chdir(wt_path) do
     common_dir = File.expand_path(`git rev-parse --git-common-dir`.strip, wt_path)
-    missing = SESSION_SCRATCH_FILES.reject do |entry|
+    missing = entries.reject do |entry|
       system("git check-ignore -q --no-index #{entry.shellescape}", err: File::NULL)
     end
     return if missing.empty?
@@ -122,12 +137,16 @@ def ensure_session_scratch_ignored(wt_path)
     existing = File.exist?(exclude) ? File.read(exclude) : ""
     File.open(exclude, "a") do |f|
       f.puts unless existing.empty? || existing.end_with?("\n")
-      f.puts "\n# cpb worktree session scaffolding (written by bin/worktree)"
+      f.puts "\n#{INCLUDE_HEADER}" unless existing.include?(INCLUDE_HEADER)
       missing.each { |entry| f.puts entry }
     end
   end
 rescue StandardError => e
   warn "  Warning: could not ignore session scaffolding in .git/info/exclude: #{e.message}"
+end
+
+def ensure_session_scratch_ignored(wt_path, entries = SESSION_SCRATCH_FILES)
+  ensure_ignored(wt_path, entries)
 end
 
 def load_session
@@ -295,9 +314,7 @@ def cmd_prepare(args)
   if wt
     wt_path = wt[:path]
   else
-    safe_branch = branch.gsub("/", "_")
-    app_name = File.basename(git_root).gsub(/[^a-z0-9_-]/i, "_")
-    wt_path = File.expand_path("../../#{app_name}_#{safe_branch}", main_worktree_path)
+    wt_path = default_worktree_path(branch)
     cmd_add([branch, wt_path])
   end
   ensure_session_scratch_ignored(wt_path)
@@ -616,9 +633,13 @@ def cmd_add(args)
   branch = args.shift
   abort "Usage: bin/worktree add [--parent <branch>] <branch> [path]" unless branch
 
-  app_name = File.basename(git_root).gsub(/[^a-z0-9_-]/i, "_")
-  wt_path = args.shift || File.expand_path("../../#{app_name}_#{branch}", main_worktree_path)
+  wt_path = args.shift || default_worktree_path(branch)
   wt_path = File.expand_path(wt_path)
+
+  # Ignore .worktrees/ (and create the parent, if needed) before git adds a
+  # worktree, so the main checkout is never dirty mid-run.
+  FileUtils.mkdir_p(File.dirname(wt_path))
+  ensure_session_scratch_ignored(main_worktree_path, [WORKTREES_DIR_ENTRY])
 
   port = next_free_port
 
@@ -784,6 +805,9 @@ def cmd_down(args)
   pid_file = File.join(wt_path, SERVER_PID)
   File.delete(pid_file) if File.exist?(pid_file)
 
+  wt_parent = File.dirname(wt_path)
+  nested_parent = wt_parent == File.join(main_worktree_path, WORKTREES_DIR)
+
   puts "→ git worktree remove #{wt_path}"
   out, err, status = Open3.capture3("git -C #{git_root.shellescape} worktree remove --force #{wt_path.shellescape}")
   unless status.success?
@@ -793,6 +817,15 @@ def cmd_down(args)
   end
 
   system("git -C #{git_root.shellescape} worktree prune")
+  # Keep the tree tidy: drop .worktrees/ once the last worktree is gone
+  # (rmdir only removes an empty directory).
+  if nested_parent && Dir.exist?(wt_parent) && Dir.empty?(wt_parent)
+    begin
+      Dir.rmdir(wt_parent)
+    rescue SystemCallError
+      nil
+    end
+  end
   puts "Worktree '#{name}' removed."
 end
 
@@ -996,7 +1029,8 @@ USAGE = <<~USAGE
     check-hill [number]       Wait for CI and report status for hill PRs
     cleanup <id>              Wait for CI, merge PR, and tear down worktree/window
     add [--parent <p>] <branch> [path]
-                              Create isolated worktree with .env.local + setup;
+                              Create isolated worktree with .env.local + setup
+                              (default path: <main>/.worktrees/<app>_<branch>);
                               --parent records this worktree as a child of <p>
     down-children <parent>    Tear down all child worktrees recorded under <parent>
     cd [name]                 Print cd command (eval "$(bin/worktree cd [name])")
